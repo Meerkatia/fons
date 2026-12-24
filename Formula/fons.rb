@@ -1,28 +1,28 @@
 class Fons < Formula
   desc "Query anything, from one binary: files, Postgres, MySQL, Redshift, Trino and more"
   homepage "https://github.com/Meerkatia/fons"
-  version "0.6.1"
+  version "0.7.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/Meerkatia/fons/releases/download/v0.6.1/fons_0.6.1_darwin_arm64.tar.gz"
-      sha256 "2d9ab119deed29ffe46785acfcd3e1bac8de9cf3d6ff6e9664f7e20c8b4f442a"
+      url "https://github.com/Meerkatia/fons/releases/download/v0.7.0/fons_0.7.0_darwin_arm64.tar.gz"
+      sha256 "dc285e0fdd07680cb00c5255643348c7cbcc24ef81d65da1fd197906fe3bb3b1"
     end
     on_intel do
-      url "https://github.com/Meerkatia/fons/releases/download/v0.6.1/fons_0.6.1_darwin_amd64.tar.gz"
-      sha256 "a9eb0b0fe323be236252f838579e7a8493cc71b73b5ac43e8f5b71e5fff1aa03"
+      url "https://github.com/Meerkatia/fons/releases/download/v0.7.0/fons_0.7.0_darwin_amd64.tar.gz"
+      sha256 "865dcb58beee760a2892047c5f3408fed684f531de12f75e59e638e8e3a4c542"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/Meerkatia/fons/releases/download/v0.6.1/fons_0.6.1_linux_arm64.tar.gz"
-      sha256 "44298739ae5c114c4f8d74e77618de42d8cc0670e73a1a3c1609fab7607c231d"
+      url "https://github.com/Meerkatia/fons/releases/download/v0.7.0/fons_0.7.0_linux_arm64.tar.gz"
+      sha256 "ccdb14f56c048c045afc31942d0d589e388d9a9120b9ff2ec99b7fce680e3a27"
     end
     on_intel do
-      url "https://github.com/Meerkatia/fons/releases/download/v0.6.1/fons_0.6.1_linux_amd64.tar.gz"
-      sha256 "b8a313a5f639ea60935785b8fa7c030cd66b04c01e4f9e9fa745d5ca603cc46b"
+      url "https://github.com/Meerkatia/fons/releases/download/v0.7.0/fons_0.7.0_linux_amd64.tar.gz"
+      sha256 "80474ae34518bd43d8cb4c60ce752caf7155eb9354512b9f5ced867bc1bcdab6"
     end
   end
 

@@ -95,6 +95,39 @@ jobs:
           done
       - run: go test -count=1 -run 'Live|Remote' -v ./internal/remote/ ./internal/mcp/ ./internal/guard/
 
+  # An Iceberg REST catalog over MinIO, with a table whose folder still holds deleted rows.
+  iceberg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: MinIO and the Iceberg REST catalog
+        run: |
+          docker network create lab
+          docker run -d --name minio --network lab -p 9000:9000 \
+            -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=password -e MINIO_DEFAULT_BUCKETS=warehouse \
+            bitnamilegacy/minio:2025.7.23-debian-12-r5
+          docker run -d --name rest --network lab -p 8181:8181 \
+            -e AWS_ACCESS_KEY_ID=admin -e AWS_SECRET_ACCESS_KEY=password -e AWS_REGION=us-east-1 \
+            -e CATALOG_WAREHOUSE=s3://warehouse/ -e CATALOG_IO__IMPL=org.apache.iceberg.aws.s3.S3FileIO \
+            -e CATALOG_S3_ENDPOINT=http://minio:9000 -e CATALOG_S3_PATH__STYLE__ACCESS=true \
+            apache/iceberg-rest-fixture
+          for i in $(seq 1 60); do curl -sf localhost:8181/v1/config >/dev/null && curl -sf localhost:9000/minio/health/live && break; sleep 2; done
+      - name: seed bike.status
+        run: |
+          pip install 'pyiceberg[s3fs,pyarrow]'
+          python testdata/iceberg/seed.py http://localhost:8181 http://localhost:9000
+      - run: go test -count=1 -run LiveIceberg -v ./internal/engine/
+        env:
+          FONS_IT_S3_KEY: admin
+          FONS_IT_S3_SECRET: password
+          FONS_IT_ICEBERG: iceberg+http://localhost:8181?warehouse=lab&data=s3://warehouse/&s3_endpoint=localhost:9000&s3_key_id=${FONS_IT_S3_KEY}&s3_secret=${FONS_IT_S3_SECRET}&s3_url_style=path&s3_use_ssl=false&s3_region=us-east-1
+
   spark:
     runs-on: ubuntu-latest
     steps:

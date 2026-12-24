@@ -4,6 +4,7 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -62,12 +63,14 @@ func (e *Engine) Attach(ctx context.Context, src config.Entry) error {
 	if e.attached[src.Name] {
 		return nil
 	}
-	stmt, err := AttachSQL(src)
+	stmts, err := AttachStmts(src)
 	if err != nil {
 		return err
 	}
-	if _, err := e.db.ExecContext(ctx, stmt); err != nil {
-		return fmt.Errorf("source %s: %w", src.Name, err)
+	for _, stmt := range stmts {
+		if _, err := e.db.ExecContext(ctx, stmt); err != nil {
+			return redact(fmt.Errorf("source %s: %w", src.Name, err), src)
+		}
 	}
 	if src.Kind == config.KindSQLite {
 		if _, err := e.db.ExecContext(ctx, sqliteCompat); err != nil {
@@ -85,12 +88,45 @@ const sqliteCompat = `CREATE OR REPLACE TEMP MACRO julianday(x) AS
   CASE WHEN lower(CAST(x AS VARCHAR)) = 'now' THEN julian(CAST(now() AS TIMESTAMP))
        ELSE julian(CAST(CAST(x AS VARCHAR) AS TIMESTAMP)) END - 0.5`
 
-// AttachSQL builds the statement that exposes one source. Environment references are expanded here, at use time.
+// AttachSQL builds the statements that expose one source, joined into one script.
+// Environment references are expanded here, at use time.
 func AttachSQL(src config.Entry) (string, error) {
+	stmts, err := AttachStmts(src)
+	return strings.Join(stmts, ";\n"), err
+}
+
+// AttachStmts builds the statements that expose one source, run in order.
+func AttachStmts(src config.Entry) ([]string, error) {
 	loc, err := config.ExpandEntry(src)
 	if err != nil {
-		return "", fmt.Errorf("source %s: %w", src.Name, err)
+		return nil, fmt.Errorf("source %s: %w", src.Name, err)
 	}
+	if src.Kind == config.KindIceberg {
+		return icebergStmts(src, loc)
+	}
+	stmt, err := attachOne(src, loc)
+	if err != nil {
+		return nil, err
+	}
+	return []string{stmt}, nil
+}
+
+// redact hides the values of the ${VAR} a source refers to, should DuckDB repeat one in an error.
+func redact(err error, src config.Entry) error {
+	msg := err.Error()
+	hidden := false
+	for _, v := range config.SecretValues(src.URL) {
+		if strings.Contains(msg, v) {
+			msg, hidden = strings.ReplaceAll(msg, v, "***"), true
+		}
+	}
+	if !hidden {
+		return err
+	}
+	return errors.New(msg)
+}
+
+func attachOne(src config.Entry, loc string) (string, error) {
 	name := ident(src.Name)
 	switch src.Kind {
 	case config.KindFiles:
@@ -178,12 +214,22 @@ func Ident(s string) string { return ident(s) }
 func (e *Engine) Lockdown(ctx context.Context, sources []config.Entry) error {
 	var dirs []string
 	for _, s := range sources {
-		if s.Kind != config.KindFiles || !e.attached[s.Name] {
+		if (s.Kind != config.KindFiles && s.Kind != config.KindIceberg) || !e.attached[s.Name] {
 			continue
 		}
 		loc, err := config.ExpandEntry(s)
 		if err != nil {
 			return err
+		}
+		if s.Kind == config.KindIceberg {
+			allowed, err := icebergAllowed(loc)
+			if err != nil {
+				return err
+			}
+			for _, a := range allowed {
+				dirs = append(dirs, quote(a))
+			}
+			continue
 		}
 		dirs = append(dirs, quote(globRoot(loc)))
 	}

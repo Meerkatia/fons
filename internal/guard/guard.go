@@ -140,6 +140,8 @@ func DefaultSchema(src config.Entry) string {
 	switch src.Kind {
 	case config.KindPostgres:
 		return "public"
+	case config.KindIceberg:
+		return "default"
 	case config.KindMySQL:
 		if u, err := url.Parse(src.URL); err == nil {
 			if db := strings.Trim(u.Path, "/"); db != "" {

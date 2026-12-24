@@ -27,6 +27,7 @@ const (
 	KindMySQL    = "mysql"
 	KindSQLite   = "sqlite"
 	KindDuckDB   = "duckdb"
+	KindIceberg  = "iceberg" // Iceberg tables through a REST catalog (R2 Data Catalog, Polaris, ...), read in fons
 
 	// Remote kinds run each query inside the source, in its own SQL dialect.
 	KindRedshift  = "redshift"
@@ -37,7 +38,7 @@ const (
 )
 
 // Kinds lists every supported kind, for help text and validation.
-var Kinds = []string{KindFiles, KindPostgres, KindMySQL, KindSQLite, KindDuckDB, KindRedshift, KindTrino, KindPresto, KindSnowflake, KindSpark}
+var Kinds = []string{KindFiles, KindPostgres, KindMySQL, KindSQLite, KindDuckDB, KindIceberg, KindRedshift, KindTrino, KindPresto, KindSnowflake, KindSpark}
 
 // IsRemote reports whether queries for this kind run inside the source rather than in fons.
 func IsRemote(kind string) bool {
@@ -254,6 +255,8 @@ func DetectKind(loc string) (string, error) {
 		return KindPostgres, nil
 	case strings.HasPrefix(l, "mysql://"):
 		return KindMySQL, nil
+	case strings.HasPrefix(l, "iceberg://"), strings.HasPrefix(l, "iceberg+http://"):
+		return KindIceberg, nil
 	case strings.HasPrefix(l, "redshift://"):
 		return KindRedshift, nil
 	case strings.HasPrefix(l, "trino://"), strings.HasPrefix(l, "trino+http://"):
@@ -402,7 +405,7 @@ func checkQuerySecret(u *url.URL) error {
 	}
 	for k, vs := range u.Query() {
 		lk := strings.ToLower(k)
-		if lk == "password" || lk == "passwd" || lk == "token" || lk == "secret" {
+		if IsSecretParam(lk) {
 			for _, v := range vs {
 				if !envRe.MatchString(v) {
 					return fmt.Errorf("the URL parameter %q holds a secret; write it as ${VAR}", k)
@@ -411,6 +414,13 @@ func checkQuerySecret(u *url.URL) error {
 		}
 	}
 	return nil
+}
+
+// IsSecretParam reports whether a URL query parameter holds a secret, such as token,
+// password, client_secret or s3_secret. Such a value must be written as ${VAR}.
+func IsSecretParam(k string) bool {
+	k = strings.ToLower(k)
+	return k == "passwd" || strings.Contains(k, "password") || strings.Contains(k, "token") || strings.Contains(k, "secret")
 }
 
 // SecretValues returns the environment values a location refers to, so error messages can hide them.

@@ -262,6 +262,37 @@ func TestPolicyAndLog(t *testing.T) {
 	}
 }
 
+// A write on a local file source fails while DuckDB binds it ("f is not an table"), before
+// fons sees the statement type. It must still be refused and recorded as refused, not error.
+func TestWriteOnFileSourceIsRefused(t *testing.T) {
+	f := newFons(t)
+	f.write("orders.csv", "id,amt\n1,10\n")
+	f.ok("add", "orders", "./orders.csv")
+	writes := []string{
+		"INSERT INTO orders VALUES (2, 20)",
+		"UPDATE orders SET amt = 0",
+		"DELETE FROM orders",
+		"insert into nosuch.table values (1)",
+	}
+	for _, q := range writes {
+		code, _, errs := f.run("sql", q)
+		if code != 2 || !strings.Contains(errs, "only a single SELECT") {
+			t.Errorf("%s: %d %s", q, code, errs)
+		}
+	}
+	// A typo in a SELECT stays an error.
+	if code, _, errs := f.run("sql", "select * from nosuch"); code == 0 || strings.Contains(errs, "only a single SELECT") {
+		t.Errorf("select typo: %d %s", code, errs)
+	}
+	refused := f.ok("log", "--refused", "--json")
+	if n := strings.Count(refused, "\n"); n != len(writes) {
+		t.Errorf("%d refused entries, want %d:\n%s", n, len(writes), refused)
+	}
+	if got := f.ok("log", "-n", "1", "--json"); !strings.Contains(got, `"outcome":"error"`) {
+		t.Errorf("select typo not recorded as error: %s", got)
+	}
+}
+
 func TestCatalog(t *testing.T) {
 	f := newFons(t)
 	f.write("events.csv", "id\n1\n")

@@ -98,7 +98,7 @@ Claude Code 플러그인도 있습니다. `fons-mcp`는 이 MCP 서버와 도구
 # /plugin install fons-mcp@fons
 ```
 
-소스마다 `sources.yaml`에 `policy`를 직접 적으면 CLI와 에이전트 모두에 같은 규칙이 걸립니다. 읽을 수 있는 테이블(`allow`, `deny`), 항상 가릴 컬럼(`mask`), 답 하나의 최대 행 수(`max_rows`), 그리고 Redshift·Trino·Presto에서 EXPLAIN 추정 스캔 행 수가 넘으면 거절(`max_scan_rows`)입니다. fons가 확인할 수 없는 쿼리는 거절합니다. 모든 조회는 내 컴퓨터의 `~/.local/state/fons/audit.jsonl`에 남고 `fons log`로 봅니다(누가: CLI 또는 어느 MCP 클라이언트, 어떤 SQL, 몇 행, 거절 이유). 자세한 내용은 [docs/sources-yaml.md#policy](docs/sources-yaml.md#policy)를 보세요.
+소스마다 `sources.yaml`에 `policy`를 직접 적으면 CLI와 에이전트 모두에 같은 규칙이 걸립니다. 읽을 수 있는 테이블(`allow`, `deny`), 항상 가릴 컬럼(`mask`), 답 하나의 최대 행 수(`max_rows`), 그리고 Redshift·Trino·Presto에서 EXPLAIN 추정 스캔 행 수가 넘으면 거절(`max_scan_rows`)입니다. fons가 확인할 수 없는 쿼리는 거절합니다. 모든 조회는 내 컴퓨터의 `~/.local/state/fons/audit.jsonl`에 남고 `fons log`로 봅니다(누가: CLI 또는 어느 MCP 클라이언트, 어떤 SQL, 몇 행, 거절 이유). fons 바이너리를 거친 조회만 남습니다. `sources.yaml`만 읽고 직접 접속하는 도구(예: Postgres나 Redshift 소스에서 실행한 Libra)의 조회는 남지 않습니다. 자세한 내용은 [docs/sources-yaml.md#policy](docs/sources-yaml.md#policy)를 보세요.
 
 설치 (Linux·macOS, amd64·arm64):
 

@@ -313,7 +313,9 @@ Give a source a `policy` in `sources.yaml` and fons enforces it for the CLI and 
 ```
 
 What fons cannot check is refused. Every access is appended to
-`~/.local/state/fons/audit.jsonl` on your machine; `fons log` reads it. Details:
+`~/.local/state/fons/audit.jsonl` on your machine; `fons log` reads it. Tools that only read
+`sources.yaml` and connect themselves, such as Libra on a Postgres or Redshift source, are not
+in that record. Details:
 [docs/sources-yaml.md#policy](docs/sources-yaml.md#policy).
 
 Planned next: Flight SQL (ADBC Go drivers), BigQuery, Databricks and Google Sheets.

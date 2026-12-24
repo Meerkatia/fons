@@ -238,6 +238,12 @@ func (e *Engine) CheckSelect(ctx context.Context, query string) error {
 		}
 		s, err := c.Prepare(query)
 		if err != nil {
+			// Preparing binds names before the statement type is known, so an INSERT,
+			// UPDATE or DELETE on a source's read-only view fails here as "not a table".
+			// It is still a write, and the audit record must call it refused.
+			if sqltext.HasWrite(query) {
+				return ErrNotReadOnly
+			}
 			return err
 		}
 		defer s.Close()

@@ -127,6 +127,21 @@ func CheckReadOnly(q string) error {
 	return checkReadOnly(q, true)
 }
 
+// HasWrite reports whether a word that changes data, schema or grants, or writes files,
+// appears outside quotes and comments in either reading of backslashes. Engines that bind
+// names before they say what kind of statement a query is (DuckDB reports "not a table"
+// for an INSERT into a source view) use it to name such a query a refusal, not an error.
+func HasWrite(q string) bool {
+	for _, backslash := range []bool{false, true} {
+		for _, w := range words(q, backslash) {
+			if slices.Contains(writes, w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func checkReadOnly(q string, backslash bool) error {
 	n := 0
 	for _, part := range split(q, backslash) {

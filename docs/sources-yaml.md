@@ -145,6 +145,11 @@ when set), mode `0600`. Nothing leaves the machine.
 SQL. Read it with `fons log` (`--source`, `--since 24h`, `--refused`, `--surface mcp`, `-n`,
 `--json`).
 
+Only access that goes through the fons binary is recorded. A tool that reads `sources.yaml`
+and connects with its own driver is not: de-arsenal's Libra on a postgres, mysql, sqlite,
+duckdb, redshift, trino or presto source does not appear in `fons log`. Libra on a snowflake
+or spark source runs each query as `fons pull`, so those queries are recorded.
+
 ## Catalog: where a table lives
 
 `fons catalog --json` tells other tools which tables each source holds, so a table named in

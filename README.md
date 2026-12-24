@@ -149,11 +149,30 @@ what to use instead; `--kind` overrides the guess.
 | `mysql://user:${VAR}@host/db` | `mysql` |
 | `./app.sqlite`, `./app.db` | `sqlite` |
 | `./local.duckdb` | `duckdb` |
+| `iceberg://catalog-host/path?warehouse=W&token=${VAR}&data=s3://bucket/` (`iceberg+http://` without TLS) | `iceberg` (an Iceberg REST catalog such as R2 Data Catalog; each table's current snapshot, read in fons) |
 | `redshift://user:${VAR}@host:5439/db` | `redshift` (runs remotely) |
 | `trino://user:${VAR}@host/hive/default` (`trino+http://` without TLS) | `trino` (runs remotely; Hive, Iceberg, Delta via catalogs) |
 | `presto://user:${VAR}@host/hive/default` (`presto+http://` without TLS) | `presto` (runs remotely) |
 | `snowflake://user:${VAR}@account/db/schema?warehouse=WH&role=ROLE` | `snowflake` (runs remotely, through the `fons-snowflake` plugin) |
 | `spark://host:15002/db?token=${VAR}` (or `sc://`) | `spark` (runs remotely over Spark Connect, through the `fons-spark` plugin) |
+
+### Iceberg tables
+
+An `iceberg` source is an Iceberg REST catalog: Cloudflare R2 Data Catalog, Apache Polaris,
+Lakekeeper and others. fons attaches it read-only and reads each table's current snapshot, so
+files that compaction replaced and rows a delete removed are not counted again, as they would be
+by a `files` source over the table's folder. Tables are named `<source>.<namespace>.<table>`.
+
+```sh
+export R2_CATALOG_TOKEN=...   # an R2 API token with Admin Read only (catalog read + storage read)
+fons add lake 'iceberg://catalog.cloudflarestorage.com/<account>/<bucket>?warehouse=<account>_<bucket>&token=${R2_CATALOG_TOKEN}&data=s3://<bucket>/'
+fons sql "select count(*) from lake.default.events"
+```
+
+`data` names where the table files live; `fons mcp` lets DuckDB read files there and nowhere
+else. A catalog that does not hand out storage credentials (a self-hosted one over MinIO) takes
+`s3_endpoint`, `s3_key_id`, `s3_secret`, `s3_region`, `s3_url_style` and `s3_use_ssl`; see
+[sources.yaml](docs/sources-yaml.md#kinds).
 
 ### Redshift, Trino, Presto, Hive, Snowflake and Spark
 

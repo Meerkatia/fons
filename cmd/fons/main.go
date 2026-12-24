@@ -66,6 +66,8 @@ Locations:
   postgres://app:${PG_PASSWORD}@host:5432/shop
   mysql://app:${MYSQL_PASSWORD}@host:3306/shop
   ./app.sqlite  ./local.duckdb
+  iceberg://catalog.cloudflarestorage.com/<account>/<bucket>?warehouse=<account>_<bucket>&token=${R2_CATALOG_TOKEN}&data=s3://<bucket>/
+                                                      (Iceberg REST catalog: reads each table's current snapshot)
   redshift://me:${RS_PASSWORD}@cluster.xxxx.region.redshift.amazonaws.com:5439/dev
   trino://me:${TRINO_PASSWORD}@trino.example.com/hive/default    (Hive, Iceberg and more via catalogs)
   presto://me:${PRESTO_PASSWORD}@presto.example.com/hive/default (trino+http:// or presto+http:// without TLS)
@@ -505,8 +507,14 @@ func cmdTables(ctx context.Context, args []string, w io.Writer) error {
 	if src.Kind == config.KindFiles {
 		q = fmt.Sprintf("SELECT column_name, column_type FROM (DESCRIBE %s)", engine.Ident(src.Name))
 	} else {
-		q = fmt.Sprintf(`SELECT schema_name || '.' || table_name AS "table", estimated_size AS rows_estimate, column_count AS columns
-FROM duckdb_tables() WHERE database_name = %s ORDER BY 1`, engine.Quote(src.Name))
+		cols := "column_count"
+		if src.Kind == config.KindIceberg {
+			// An Iceberg catalog knows a table's columns only once the table is read, so
+			// listing would say 1; fons peek on the table shows them.
+			cols = "NULL::BIGINT"
+		}
+		q = fmt.Sprintf(`SELECT schema_name || '.' || table_name AS "table", estimated_size AS rows_estimate, %s AS columns
+FROM duckdb_tables() WHERE database_name = %s ORDER BY 1`, cols, engine.Quote(src.Name))
 	}
 	rows, err := e.DB().QueryContext(ctx, q)
 	if err != nil {

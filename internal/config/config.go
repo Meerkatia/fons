@@ -28,6 +28,7 @@ const (
 	KindSQLite   = "sqlite"
 	KindDuckDB   = "duckdb"
 	KindIceberg  = "iceberg" // Iceberg tables through a REST catalog (R2 Data Catalog, Polaris, ...), read in fons
+	KindKafka    = "kafka"   // topics, offsets and consumer lag of a Kafka or Redpanda cluster, never messages
 
 	// Remote kinds run each query inside the source, in its own SQL dialect.
 	KindRedshift  = "redshift"
@@ -38,7 +39,7 @@ const (
 )
 
 // Kinds lists every supported kind, for help text and validation.
-var Kinds = []string{KindFiles, KindPostgres, KindMySQL, KindSQLite, KindDuckDB, KindIceberg, KindRedshift, KindTrino, KindPresto, KindSnowflake, KindSpark}
+var Kinds = []string{KindFiles, KindPostgres, KindMySQL, KindSQLite, KindDuckDB, KindIceberg, KindKafka, KindRedshift, KindTrino, KindPresto, KindSnowflake, KindSpark}
 
 // IsRemote reports whether queries for this kind run inside the source rather than in fons.
 func IsRemote(kind string) bool {
@@ -257,6 +258,8 @@ func DetectKind(loc string) (string, error) {
 		return KindMySQL, nil
 	case strings.HasPrefix(l, "iceberg://"), strings.HasPrefix(l, "iceberg+http://"):
 		return KindIceberg, nil
+	case strings.HasPrefix(l, "kafka://"), strings.HasPrefix(l, "kafka+plaintext://"):
+		return KindKafka, nil
 	case strings.HasPrefix(l, "redshift://"):
 		return KindRedshift, nil
 	case strings.HasPrefix(l, "trino://"), strings.HasPrefix(l, "trino+http://"):

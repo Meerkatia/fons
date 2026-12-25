@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Meerkatia/fons/internal/engine"
 	"github.com/Meerkatia/fons/internal/output"
 )
 
@@ -62,6 +63,11 @@ func table(tool string, cols []string, m map[string]any) string {
 	}
 	if tool == "peek" {
 		foot = append(foot, fmt.Sprintf("long text cut to %d characters", peekCell))
+	}
+	if snaps, ok := m["as_of"].([]engine.Snapshot); ok {
+		for _, s := range snaps {
+			foot = append(foot, s.String())
+		}
 	}
 	b.WriteString("(" + strings.Join(foot, "; ") + ")")
 	return b.String()

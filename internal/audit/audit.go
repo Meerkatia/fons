@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Meerkatia/fons/internal/engine"
 )
 
 // Outcomes.
@@ -41,9 +43,12 @@ type Entry struct {
 	SQL     string    `json:"sql,omitempty"`
 	SQLHash string    `json:"sql_sha256,omitempty"`
 	Rows    *int64    `json:"rows,omitempty"`
-	Ms      int64     `json:"ms"`
-	Outcome string    `json:"outcome"`
-	Reason  string    `json:"reason,omitempty"`
+	// Snapshots are the Iceberg table versions the answer was read from, so it can be
+	// read again later: <table> AT (VERSION => <snapshot_id>).
+	Snapshots []engine.Snapshot `json:"snapshots,omitempty"`
+	Ms        int64             `json:"ms"`
+	Outcome   string            `json:"outcome"`
+	Reason    string            `json:"reason,omitempty"`
 }
 
 // Path is where the record is kept, or "" when FONS_AUDIT=off.

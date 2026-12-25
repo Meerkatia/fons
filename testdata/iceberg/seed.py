@@ -3,6 +3,9 @@
 The table gets two appends and a delete, so its folder holds Parquet files with rows
 that are no longer in the table. Reading the folder gives 5 rows; reading the table, 3.
 
+bike.rolled has two appends and is then rolled back to the first, so its newest snapshot is
+not its current one.
+
     pip install 'pyiceberg[s3fs,pyarrow]'
     python seed.py http://localhost:8181 http://localhost:9000
 """
@@ -41,4 +44,11 @@ table.append(pa.table({
     "email": ["d@x.com", "e@y.com"],
 }))
 table.delete("station_id = 'ST-2' or station_id = 'ST-5'")
+
+if cat.table_exists("bike.rolled"):
+    cat.drop_table("bike.rolled")
+rolled = cat.create_table("bike.rolled", schema=first.schema)
+rolled.append(first)
+rolled.append(first)
+rolled.manage_snapshots().set_current_snapshot(snapshot_id=rolled.metadata.snapshots[0].snapshot_id).commit()
 print(table.scan().to_arrow().num_rows, "rows in bike.status")

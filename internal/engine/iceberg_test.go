@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Meerkatia/fons/internal/config"
 )
@@ -142,6 +143,51 @@ func TestLiveIceberg(t *testing.T) {
 	}
 	if err := e.Lockdown(ctx, []config.Entry{src}); err != nil {
 		t.Fatal(err)
+	}
+	// Every answer names the snapshot it was read from, and that snapshot reads the same.
+	read := func(q string) (int64, Snapshot) {
+		t.Helper()
+		r, err := e.Reading(ctx, q, []config.Entry{src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		var n int64
+		if err := r.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		snaps := r.Snapshots(ctx)
+		if len(snaps) != 1 || snaps[0].Time == nil {
+			t.Fatalf("%s: snapshots %+v", q, snaps)
+		}
+		return n, snaps[0]
+	}
+	n, now := read("SELECT count(*) FROM lake.bike.status")
+	if n != 3 {
+		t.Fatalf("%d rows, want 3", n)
+	}
+	if n, s := read("SELECT count(*) FROM lake.bike.status AT (VERSION => " + now.ID + ")"); n != 3 || s.ID != now.ID {
+		t.Fatalf("read again: %d rows from %s, want 3 from %s", n, s.ID, now.ID)
+	}
+	var first string
+	var after time.Time
+	if err := e.DB().QueryRowContext(ctx, "SELECT snapshot_id::VARCHAR, timestamp_ms FROM iceberg_snapshots(lake.bike.status) ORDER BY timestamp_ms LIMIT 1").Scan(&first, &after); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{
+		"'" + after.UTC().Format("2006-01-02 15:04:05.000") + "'",
+		"TIMESTAMPTZ '" + after.UTC().Format("2006-01-02 15:04:05.000") + "+00'",
+	} {
+		if n, s := read("SELECT count(*) FROM lake.bike.status AT (TIMESTAMP => " + at + ")"); n != 3 || s.ID != first {
+			t.Fatalf("at %s: %d rows from %s, want the first append's 3 from %s", at, n, s.ID, first)
+		}
+	}
+	// After a rollback the newest snapshot is not the one a query reads.
+	if err := e.DB().QueryRowContext(ctx, "SELECT snapshot_id::VARCHAR FROM iceberg_snapshots(lake.bike.rolled) ORDER BY timestamp_ms LIMIT 1").Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if n, s := read("SELECT count(*) FROM lake.bike.rolled"); n != 3 || s.ID != first {
+		t.Fatalf("rolled back table: %d rows from %s, want 3 from %s", n, s.ID, first)
 	}
 	// After Lockdown the catalog and its data root still work; other paths do not.
 	if n := count("SELECT count(*) FROM lake.bike.status WHERE bikes > 0"); n != 3 {

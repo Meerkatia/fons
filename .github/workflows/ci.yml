@@ -128,6 +128,24 @@ jobs:
           FONS_IT_S3_SECRET: password
           FONS_IT_ICEBERG: iceberg+http://localhost:8181?warehouse=lab&data=s3://warehouse/&s3_endpoint=localhost:9000&s3_key_id=${FONS_IT_S3_KEY}&s3_secret=${FONS_IT_S3_SECRET}&s3_url_style=path&s3_use_ssl=false&s3_region=us-east-1
 
+  # Topics, offsets and consumer lag from a real Redpanda.
+  kafka:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Redpanda
+        run: |
+          docker run -d --name redpanda -p 19092:19092 redpandadata/redpanda:v25.2.10 \
+            redpanda start --mode dev-container --smp 1 \
+            --kafka-addr external://0.0.0.0:19092 --advertise-kafka-addr external://localhost:19092
+          for i in $(seq 1 60); do docker exec redpanda rpk cluster health -X brokers=localhost:19092 2>/dev/null | grep -q 'Healthy:.*true' && break; sleep 1; done
+      - run: go test -count=1 -run LiveKafka -v ./internal/kafka/
+        env:
+          FONS_IT_KAFKA: localhost:19092
+
   spark:
     runs-on: ubuntu-latest
     steps:

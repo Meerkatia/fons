@@ -171,7 +171,7 @@ func lowerQuery(q url.Values) map[string]string {
 
 func knownScheme(s string) bool {
 	switch s {
-	case "postgres", "postgresql", "redshift", "mysql", "mariadb", "trino", "presto", "trino+http", "presto+http", "snowflake", "spark", "sc", "http", "https", "s3", "gs", "gcs", "az", "abfss":
+	case "postgres", "postgresql", "redshift", "mysql", "mariadb", "trino", "presto", "trino+http", "presto+http", "snowflake", "spark", "sc", "kafka", "kafka+plaintext", "http", "https", "s3", "gs", "gcs", "az", "abfss":
 		return true
 	}
 	return false
@@ -256,6 +256,8 @@ func portHint(port string) string {
 		return "Trino or Presto (trino:// or presto://)"
 	case "15002":
 		return "Spark Connect (spark://)"
+	case "9092", "9093", "19092":
+		return "Kafka or Redpanda (kafka://, or kafka+plaintext:// without TLS)"
 	case "443":
 		return "a Snowflake or Databricks web address"
 	}

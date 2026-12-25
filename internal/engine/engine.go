@@ -63,6 +63,13 @@ func (e *Engine) Attach(ctx context.Context, src config.Entry) error {
 	if e.attached[src.Name] {
 		return nil
 	}
+	if src.Kind == config.KindKafka {
+		if err := e.attachKafka(ctx, src); err != nil {
+			return redact(fmt.Errorf("source %s: %w", src.Name, err), src)
+		}
+		e.attached[src.Name] = true
+		return nil
+	}
 	stmts, err := AttachStmts(src)
 	if err != nil {
 		return err

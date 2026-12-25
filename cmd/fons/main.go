@@ -67,7 +67,10 @@ Locations:
   mysql://app:${MYSQL_PASSWORD}@host:3306/shop
   ./app.sqlite  ./local.duckdb
   iceberg://catalog.cloudflarestorage.com/<account>/<bucket>?warehouse=<account>_<bucket>&token=${R2_CATALOG_TOKEN}&data=s3://<bucket>/
-                                                      (Iceberg REST catalog: reads each table's current snapshot)
+                                                      (Iceberg REST catalog; answers name the snapshot they read)
+  kafka://me:${KAFKA_PASSWORD}@broker.example.com:9092?sasl=scram-sha-256
+                                                      (Kafka or Redpanda: topics, offsets and consumer lag, never messages;
+                                                      kafka+plaintext:// without TLS)
   redshift://me:${RS_PASSWORD}@cluster.xxxx.region.redshift.amazonaws.com:5439/dev
   trino://me:${TRINO_PASSWORD}@trino.example.com/hive/default    (Hive, Iceberg and more via catalogs)
   presto://me:${PRESTO_PASSWORD}@presto.example.com/hive/default (trino+http:// or presto+http:// without TLS)
@@ -571,7 +574,13 @@ func cmdPeek(ctx context.Context, args []string, w, stderr io.Writer) error {
 	for i := range parts {
 		parts[i] = engine.Ident(parts[i])
 	}
-	rows, err := e.DB().QueryContext(ctx, fmt.Sprintf("SELECT * FROM %s LIMIT %d", strings.Join(parts, "."), *n))
+	query := fmt.Sprintf("SELECT * FROM %s LIMIT %d", strings.Join(parts, "."), *n)
+	r, err := e.Reading(ctx, query, []config.Entry{src})
+	if err != nil {
+		return fail(exitError, "%v", err)
+	}
+	defer r.Close()
+	rows, err := r.QueryContext(ctx, query)
 	if err != nil {
 		return fail(exitError, "%v", err)
 	}
@@ -582,7 +591,17 @@ func cmdPeek(ctx context.Context, args []string, w, stderr io.Writer) error {
 	}
 	trailRows(res.Rows)
 	noteMasked(stderr, res)
+	rows.Close()
+	noteSnapshots(stderr, r.Snapshots(ctx))
 	return nil
+}
+
+// noteSnapshots records which Iceberg snapshots an answer was read from, and says so.
+func noteSnapshots(stderr io.Writer, snaps []engine.Snapshot) {
+	trail.Snapshots = snaps
+	for _, s := range snaps {
+		fmt.Fprintln(stderr, s)
+	}
 }
 
 // policyOptions lowers the row limit to the sources' max_rows and adds their masked columns.
@@ -648,6 +667,7 @@ func cmdSQL(ctx context.Context, args []string, w, stderr io.Writer) error {
 	}
 	var rows output.Rows
 	var srcs []config.Entry
+	snapshots := func() []engine.Snapshot { return nil }
 	if ran && liteErr == nil {
 		defer done()
 		rows = lite
@@ -670,12 +690,21 @@ func cmdSQL(ctx context.Context, args []string, w, stderr io.Writer) error {
 		if err := e.CheckSelect(ctx, query); err != nil {
 			return fail(exitError, "%s%v", also, err)
 		}
-		r, err := e.DB().QueryContext(ctx, query)
+		read, err := e.Reading(ctx, query, srcs)
+		if err != nil {
+			return fail(exitError, "%v", err)
+		}
+		defer read.Close()
+		r, err := read.QueryContext(ctx, query)
 		if err != nil {
 			return fail(exitError, "%s%v", also, err)
 		}
 		defer r.Close()
 		rows = r
+		snapshots = func() []engine.Snapshot {
+			r.Close()
+			return read.Snapshots(ctx)
+		}
 	}
 	opts = policyOptions(opts, srcs...)
 	res, err := output.Print(w, rows, opts)
@@ -687,6 +716,7 @@ func cmdSQL(ctx context.Context, args []string, w, stderr io.Writer) error {
 	if res.Truncated {
 		fmt.Fprintf(stderr, "stopped at %d rows (--max-rows); use fons pull to save everything\n", res.Rows)
 	}
+	noteSnapshots(stderr, snapshots())
 	return nil
 }
 
@@ -779,7 +809,12 @@ func cmdPull(ctx context.Context, args []string, w io.Writer) error {
 	}
 	tmp := *out + ".fons-tmp"
 	start := time.Now()
-	res, err := e.DB().ExecContext(ctx, fmt.Sprintf("COPY (%s) TO %s (FORMAT %s)", query, engine.Quote(tmp), format))
+	read, err := e.Reading(ctx, query, srcs)
+	if err != nil {
+		return fail(exitError, "%v", err)
+	}
+	defer read.Close()
+	res, err := read.ExecContext(ctx, fmt.Sprintf("COPY (%s) TO %s (FORMAT %s)", query, engine.Quote(tmp), format))
 	if err != nil {
 		os.Remove(tmp)
 		return fail(exitError, "%v", err)
@@ -790,6 +825,7 @@ func cmdPull(ctx context.Context, args []string, w io.Writer) error {
 	n, _ := res.RowsAffected()
 	trailRows(int(n))
 	fmt.Fprintf(w, "wrote %d rows to %s in %.1fs\n", n, *out, time.Since(start).Seconds())
+	noteSnapshots(w, read.Snapshots(ctx))
 	return nil
 }
 

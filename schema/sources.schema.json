@@ -28,7 +28,7 @@
           "kind": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_+-]*$",
-            "description": "Known kinds: files, postgres, mysql, sqlite, duckdb, redshift, trino, presto, snowflake, spark. Readers skip an unknown kind until that source is used.",
+            "description": "Known kinds: files, postgres, mysql, sqlite, duckdb, iceberg, kafka, redshift, trino, presto, snowflake, spark. Readers skip an unknown kind until that source is used.",
             "examples": [
               "files",
               "postgres",

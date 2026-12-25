@@ -156,8 +156,14 @@ func (s *Server) handle(ctx context.Context, sess *clientSession, req request) (
 		if s.hasRemote(sess) {
 			instructions += " " + remoteInstructions
 		}
-		if s.hasSQLite(sess) {
+		if s.has(sess, config.KindSQLite) {
 			instructions += " " + sqliteInstructions
+		}
+		if s.has(sess, config.KindIceberg) {
+			instructions += " " + icebergInstructions
+		}
+		if s.has(sess, config.KindKafka) {
+			instructions += " " + kafkaInstructions
 		}
 		if c := s.opt.Context; c != nil && c.Text != "" {
 			instructions += "\n\n" + c.Text
@@ -245,8 +251,16 @@ const remoteInstructions = "For a Redshift, Trino, Presto, Snowflake or Spark so
 // sqliteInstructions is added when a SQLite source is registered.
 const sqliteInstructions = "A SQLite source runs SQLite SQL first (date('now', '-7 days'), julianday; the app's own SQL as written); DuckDB SQL works too."
 
-// hasSQLite tells whether the session can reach a SQLite source.
-func (s *Server) hasSQLite(sess *clientSession) bool {
+// icebergInstructions is added when an Iceberg source is registered.
+const icebergInstructions = "An answer from an Iceberg source ends with the snapshot it read and its age: say how fresh the data is. " +
+	"To read an earlier state: FROM <table> AT (TIMESTAMP => TIMESTAMPTZ '2026-01-31 09:00:00+00') or AT (VERSION => <snapshot id>)."
+
+// kafkaInstructions is added when a Kafka source is registered.
+const kafkaInstructions = "A Kafka source has three tables, read live: main.topics, main.partitions (offsets, last_message_at) and " +
+	"main.consumer_lag. Messages cannot be read. Jobs that keep offsets elsewhere (Spark, Flink) are not in consumer_lag."
+
+// has tells whether the session can reach a source of this kind.
+func (s *Server) has(sess *clientSession, kind string) bool {
 	load := config.LoadAll
 	if s.opt.GlobalOnly {
 		load = config.LoadGlobal
@@ -256,7 +270,7 @@ func (s *Server) hasSQLite(sess *clientSession) bool {
 		return false
 	}
 	for _, e := range sess.id.Filter(every) {
-		if e.Kind == config.KindSQLite {
+		if e.Kind == kind {
 			return true
 		}
 	}
@@ -371,6 +385,7 @@ func (s *Server) call(ctx context.Context, sess *clientSession, name string, arg
 				r := int64(n)
 				trail.Rows = &r
 			}
+			trail.Snapshots, _ = m["as_of"].([]engine.Snapshot)
 		}
 		var secrets []string
 		for _, e := range every {
@@ -467,12 +482,25 @@ func find(all []config.Entry, name string) (config.Entry, error) {
 }
 
 func (s *Server) rows(ctx context.Context, e *engine.Engine, q string, max int, srcs ...config.Entry) (map[string]any, error) {
-	rows, err := e.DB().QueryContext(ctx, q)
+	r, err := e.Reading(ctx, q, srcs)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	rows, err := r.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return s.collect(rows, max, srcs...)
+	m, err := s.collect(rows, max, srcs...)
+	if err != nil {
+		return nil, err
+	}
+	rows.Close() // before the lookup: both use the engine's one connection
+	if snaps := r.Snapshots(ctx); len(snaps) > 0 {
+		m["as_of"] = snaps
+	}
+	return m, nil
 }
 
 // collect reads at most max rows, lowered by the sources' max_rows, masking their policy's columns too.

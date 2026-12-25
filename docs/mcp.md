@@ -15,7 +15,7 @@ To reach it from other machines, with sign-in and per-person sources, see
 | `list_tables` | `source`, `schema` (optional, remote sources) | tables with row estimates, or a file source's columns |
 | `describe` | `table` (`shop.public.orders`, `hive.default.events`, or `sales` for files) | columns, types, nullability |
 | `peek` | `table`, `rows` (default 5, at most 50) | sample rows |
-| `query` | `sql`, `source` (for redshift/trino/presto), `max_rows` (default 200) | `{columns, rows, row_count, truncated, masked_columns}` |
+| `query` | `sql`, `source` (for redshift/trino/presto), `max_rows` (default 200) | `{columns, rows, row_count, truncated, masked_columns, as_of}`; `as_of` names the snapshot of each Iceberg table read |
 | `definitions` | `search` (words from the question) or `names` (table names, comma-separated) | the repository's definitions of the matching tables; listed only with a `--context` from arche 1.8+ |
 
 All are marked read-only (`readOnlyHint`). `definitions` reads no source: it searches the
@@ -60,6 +60,9 @@ and then locks it:
   more columns (even with `--no-mask`), lowers the row cap, and for Redshift, Trino and Presto
   refuses a query whose plan estimates too many rows read. See
   [sources-yaml.md#policy](sources-yaml.md#policy).
+- **Data with its time.** An answer from an Iceberg source ends with the snapshot it was read
+  from and its age (`lake.bike.status as of 2026-12-25T14:33:26Z, 4m ago, snapshot 3128…`), so
+  the agent can say how fresh the number is. The same snapshot goes into the audit record.
 - **A record of every call.** Each tool call is appended to `~/.local/state/fons/audit.jsonl`
   with the client's name, the SQL, rows, time and outcome; `fons log --surface mcp` shows it.
 

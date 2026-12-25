@@ -98,7 +98,7 @@ fons sql "select u.plan, count(*) from shop.public.orders o join users u on u.id
 ## Why
 
 - **Small.** `fons ls` peaks at 30 MB of memory and `fons sql "select 42"` at 64 MB. The
-  release binary is 87 MB (Linux amd64, stripped). CI fails if any of these passes its budget
+  release binary is 93 MB (Linux amd64, stripped). CI fails if any of these passes its budget
   (40 MB, 120 MB, 120 MB).
 - **Bounded.** Every query runs under a DuckDB memory limit, 1 GB by default (`--memory`);
   past it DuckDB spills to disk instead of taking the machine. A `count(distinct)` over
@@ -149,7 +149,8 @@ what to use instead; `--kind` overrides the guess.
 | `mysql://user:${VAR}@host/db` | `mysql` |
 | `./app.sqlite`, `./app.db` | `sqlite` |
 | `./local.duckdb` | `duckdb` |
-| `iceberg://catalog-host/path?warehouse=W&token=${VAR}&data=s3://bucket/` (`iceberg+http://` without TLS) | `iceberg` (an Iceberg REST catalog such as R2 Data Catalog; each table's current snapshot, read in fons) |
+| `iceberg://catalog-host/path?warehouse=W&token=${VAR}&data=s3://bucket/` (`iceberg+http://` without TLS) | `iceberg` (an Iceberg REST catalog such as R2 Data Catalog; each table's current snapshot or an earlier one, read in fons) |
+| `kafka://user:${VAR}@host:9092?sasl=scram-sha-256` (`kafka+plaintext://` without TLS) | `kafka` (Kafka or Redpanda: topics, offsets and consumer lag, never messages) |
 | `redshift://user:${VAR}@host:5439/db` | `redshift` (runs remotely) |
 | `trino://user:${VAR}@host/hive/default` (`trino+http://` without TLS) | `trino` (runs remotely; Hive, Iceberg, Delta via catalogs) |
 | `presto://user:${VAR}@host/hive/default` (`presto+http://` without TLS) | `presto` (runs remotely) |
@@ -173,6 +174,62 @@ fons sql "select count(*) from lake.default.events"
 else. A catalog that does not hand out storage credentials (a self-hosted one over MinIO) takes
 `s3_endpoint`, `s3_key_id`, `s3_secret`, `s3_region`, `s3_url_style` and `s3_use_ssl`; see
 [sources.yaml](docs/sources-yaml.md#kinds).
+
+**When is this data from?** Every answer names the snapshot it was read from, on stderr, in the
+`fons mcp` reply and in the audit record:
+
+```text
+$ fons sql "select count(*) as n from lake.seoul.bike_status_raw"
+n
+────
+3900
+lake.seoul.bike_status_raw as of 2026-12-25T14:33:26Z, 4m ago, snapshot 3128834636792566109
+```
+
+The time is when the snapshot was committed, not when the events in it happened. To run
+the same query on the same data later, name the snapshot; to see the table as it was, name a
+time. Both work until the catalog expires the snapshot.
+
+```sql
+select count(*) from lake.seoul.bike_status_raw AT (VERSION => 3128834636792566109)
+select count(*) from lake.seoul.bike_status_raw AT (TIMESTAMP => TIMESTAMPTZ '2026-12-25 09:00:00+09')
+```
+
+A time without a zone is read as UTC. `fons log --json` shows the snapshots of past answers.
+
+### Kafka and Redpanda
+
+A `kafka` source answers how far a stream has come, not what is in it. Each query reads the
+cluster's state into three tables:
+
+| Table | Holds |
+|---|---|
+| `<source>.main.topics` | partitions, replicas, messages kept, time of the last message |
+| `<source>.main.partitions` | start and end offset, leader, time of the last message |
+| `<source>.main.consumer_lag` | per consumer group: committed offset, end offset, lag |
+
+```sh
+fons add bus 'kafka://me:${KAFKA_PASSWORD}@broker.example.com:9092?sasl=scram-sha-256'
+fons sql "select topic, last_message_at from bus.main.topics order by 2"
+fons sql "select consumer_group, sum(lag) from bus.main.consumer_lag group by 1"
+```
+
+fons joins no consumer group, commits no offset and shows no message. `messages` is the span
+of offsets, so a compacted or transactional topic holds fewer.
+
+Jobs that keep their offsets outside Kafka (Spark checkpoints, Flink, DE Arsenal's Hasta) are not
+in `consumer_lag`. If the job writes the offset into its table, as Hasta does, one query over
+both sources gives the lag:
+
+```sql
+with loaded as (
+  select _kafka_partition as part, max(_kafka_offset) + 1 as next_offset
+  from lake.seoul.bike_status_raw group by 1
+)
+select p."partition", p.end_offset - coalesce(l.next_offset, p.start_offset) as behind
+from bus.main.partitions p left join loaded l on l.part = p."partition"
+where p.topic = 'seoul.bike_status'
+```
 
 ### Redshift, Trino, Presto, Hive, Snowflake and Spark
 

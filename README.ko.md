@@ -76,6 +76,49 @@ fons sql  --on hive "select dt, count(*) from events group by 1"
 fons pull --on wh "select * from sales.orders" -o orders.parquet
 ```
 
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `fons add <이름> <위치> [--kind K] [--project]` | 소스를 등록합니다. 종류는 위치를 보고 알아냅니다 |
+| `fons ls [--json]` | 소스의 이름, 종류, 적용 범위, 위치를 보여 줍니다 |
+| `fons rm <이름> [--project]` | 소스를 지웁니다 |
+| `fons test <이름>` | 연결해서 조금 읽어 봅니다. 종료 코드 0은 정상, 1은 문제 있음, 2는 실행하지 못함입니다 |
+| `fons tables <이름>[.<스키마>]` | 테이블과 추정 행 수, 파일이라면 컬럼과 타입을 보여 줍니다 |
+| `fons peek <이름>[.<스키마>.<테이블>] [-n 5]` | 몇 행만 봅니다. 민감한 컬럼은 가립니다 |
+| `fons sql "<쿼리>" [--format table\|csv\|json] [--max-rows N] [--no-mask]` | SQL을 실행합니다. `-`를 쓰면 표준 입력에서 쿼리를 읽습니다 |
+| `fons sql --on <이름> "<쿼리>"` | 원격 소스(Redshift, Trino, Presto, Snowflake, Spark) 안에서 그 엔진의 SQL로 실행합니다 |
+| `fons pull "<쿼리 또는 소스.테이블>" -o out.parquet [--on <이름>]` | 결과 전체를 `.parquet`, `.csv`, `.json`으로 저장합니다 |
+| `fons mcp [--max-rows N] [--timeout 60s] [--no-mask]` | AI 에이전트에 읽기 전용 도구를 MCP(stdio)로 제공합니다 |
+| `fons mcp --http 127.0.0.1:8765` | 같은 도구를 HTTP로 제공합니다. 로그인과 사람별 소스를 쓸 수 있습니다([가이드](docs/remote-mcp.md)) |
+| `fons trust [--revoke]` | 이 프로젝트의 `.fons/sources.yaml`이 지금 내용 그대로 `${VAR}` 비밀값을 쓰도록 허용합니다 |
+| `fons catalog [<이름>...] [--schema S] [--json]` | 소스마다 어떤 테이블이 있는지 보여 줍니다. arche 같은 도구가 쓰며, 이름만 나오고 정책이 막은 테이블은 빠집니다 |
+| `fons log [--source S] [--since 24h] [--refused] [--json]` | 무엇을 누가(CLI 또는 MCP 클라이언트) 읽었고 무엇이 거절됐는지 보여 줍니다 |
+
+`fons mcp`를 포함해 쿼리를 실행하는 명령은 모두 `--memory`(기본 `1GB` 또는 `$FONS_MEMORY`)와 `--threads`(기본 전체 코어 또는 `$FONS_THREADS`)를 받습니다.
+
+## 지원 소스
+
+| 위치 | 종류 |
+|---|---|
+| `./data/*.csv`, `.tsv`, `.json`, `.jsonl`, `.parquet`, `.xlsx`, 그리고 `s3://`, `gs://`, `https://` | `files` |
+| `/`로 끝나는 폴더 | `files`, 하위 폴더까지 Parquet를 읽음 |
+| `postgres://user:${VAR}@host/db` | `postgres` |
+| `mysql://user:${VAR}@host/db` | `mysql` |
+| `./app.sqlite`, `./app.db` | `sqlite` |
+| `./local.duckdb` | `duckdb` |
+| `iceberg://catalog-host/path?warehouse=W&token=${VAR}&data=s3://bucket/` (TLS가 없으면 `iceberg+http://`) | `iceberg` (R2 Data Catalog 같은 Iceberg REST 카탈로그. 테이블의 현재 또는 지난 스냅샷을 fons 안에서 읽음) |
+| `kafka://user:${VAR}@host:9092?sasl=scram-sha-256` (TLS가 없으면 `kafka+plaintext://`) | `kafka` (Kafka 또는 Redpanda. 토픽, 오프셋, 컨슈머 지연만 보고 메시지 내용은 보여 주지 않음) |
+| `redshift://user:${VAR}@host:5439/db` | `redshift` (원격에서 실행) |
+| `trino://user:${VAR}@host/hive/default` (TLS가 없으면 `trino+http://`) | `trino` (원격에서 실행. 카탈로그를 통해 Hive, Iceberg, Delta) |
+| `presto://user:${VAR}@host/hive/default` (TLS가 없으면 `presto+http://`) | `presto` (원격에서 실행) |
+| `snowflake://user:${VAR}@account/db/schema?warehouse=WH&role=ROLE` | `snowflake` (`fons-snowflake` 플러그인을 거쳐 원격에서 실행) |
+| `spark://host:15002/db?token=${VAR}` (또는 `sc://`) | `spark` (`fons-spark` 플러그인으로 Spark Connect에 연결해 원격에서 실행) |
+
+HiveServer2, ClickHouse, BigQuery, SQL Server, Oracle은 아직 지원하지 않습니다. 등록하려고 하면 대신 쓸 방법을 알려 줍니다. 종류를 잘못 알아내면 `--kind`로 직접 정하세요.
+
+## AI 에이전트에서 쓰기: `fons mcp`
+
 AI 에이전트에는 `fons mcp`로 읽기 전용 도구 다섯 개(`list_sources`, `list_tables`, `describe`, `peek`, `query`)를 제공합니다. SELECT 한 문장만 실행되고, 등록한 소스 밖의 파일·네트워크 접근은 잠기며, 민감 컬럼은 가려지고 결과 행 수는 제한됩니다. 설정 방법은 [docs/mcp.md](docs/mcp.md)를 보세요.
 
 토큰 사용량: 에이전트가 DB를 직접 읽을 때보다 fons를 거칠 때 토큰과 턴이 적게 듭니다. Claude Code(Sonnet)에 분석 질문 10개를 3번씩, 셸만 주거나 fons만 줘서 비교했습니다([bench/tokens](bench/tokens)). 로컬 SQLite 파일에서는 fons가 세션을 시작할 때 테이블과 컬럼을 미리 알려 주기 때문에 에이전트가 대개 쿼리 한 번으로 답했고, 입력 토큰이 `sqlite3`보다 29% 적었습니다(6,396 대 8,950, 턴 2 대 3). Redshift(Postgres로 대신한 환경)에서는 `psql`이 처음에 엉뚱한 스키마에서 테이블을 찾은 반면 fons는 `list_tables columns=true` 한 번으로 모든 테이블과 컬럼을 봤고, 입력 토큰이 21% 적었습니다(11,798 대 14,954). 정답은 fons가 모두 30/30이었습니다. 비용은 Redshift에서 같았고 로컬 파일에서는 fons가 9%쯤 비쌌습니다. 세션을 시작할 때 미리 보내는 스키마가 프롬프트 캐시에 쓰이는데, 두 턴짜리 세션에서는 캐시 쓰기 비용이 아낀 캐시 읽기보다 크기 때문입니다. 여기에 더해 읽기 전용 잠금, 마스킹, 소스 정책, 감사 기록이 함께 붙습니다.
@@ -103,7 +146,9 @@ Claude Code 플러그인도 있습니다. `fons-mcp`는 이 MCP 서버와 도구
 
 소스마다 `sources.yaml`에 `policy`를 직접 적으면 CLI와 에이전트 모두에 같은 규칙이 걸립니다. 읽을 수 있는 테이블(`allow`, `deny`), 항상 가릴 컬럼(`mask`), 답 하나의 최대 행 수(`max_rows`), 그리고 Redshift·Trino·Presto에서 EXPLAIN 추정 스캔 행 수가 넘으면 거절(`max_scan_rows`)입니다. fons가 확인할 수 없는 쿼리는 거절합니다. 모든 조회는 내 컴퓨터의 `~/.local/state/fons/audit.jsonl`에 남고 `fons log`로 봅니다(누가: CLI 또는 어느 MCP 클라이언트, 어떤 SQL, 몇 행, 거절 이유). fons 바이너리를 거친 조회만 남습니다. `sources.yaml`만 읽고 직접 접속하는 도구(예: Postgres나 Redshift 소스에서 실행한 Libra)의 조회는 남지 않습니다. 자세한 내용은 [docs/sources-yaml.md#policy](docs/sources-yaml.md#policy)를 보세요.
 
-설치 (Linux·macOS, amd64·arm64):
+## 설치
+
+Linux와 macOS의 amd64, arm64에서 쓸 수 있습니다.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Meerkatia/fons/main/install.sh | sh   # SHA-256 확인
@@ -112,6 +157,6 @@ brew tap Meerkatia/fons https://github.com/Meerkatia/fons
 brew install Meerkatia/fons/fons
 ```
 
-명령과 소스 종류는 [README.md](README.md), 설정 파일 규약은 [docs/sources-yaml.md](docs/sources-yaml.md)를 보세요.
+설정 파일 규약은 [docs/sources-yaml.md](docs/sources-yaml.md)를 보세요.
 
 상태: 초기 버전(0.x). 파일과 로컬 쿼리, 그리고 Postgres(Redshift 대신으로도 사용)·Trino·Presto·Spark·Iceberg REST 카탈로그·Redpanda는 CI에서 컨테이너로 테스트합니다. 실제 Redshift 클러스터, Hive 카탈로그, TLS와 SASL을 함께 쓰는 Kafka는 아직 검증 전입니다. Postgres·MySQL·SQLite는 처음 쓸 때 내려받는 DuckDB 확장을 거칩니다.

@@ -1,6 +1,6 @@
 ---
 name: fons
-description: Look at and query the person's registered data sources (CSV/Parquet files, Postgres, MySQL, SQLite, DuckDB, Redshift, Trino or Presto including Hive tables, Snowflake, Spark) read-only with the fons command line. Use when they ask what is in a table, how many rows match, or to compare numbers across sources.
+description: Look at and query the person's registered data sources (CSV/Parquet files, Postgres, MySQL, SQLite, DuckDB, Redshift, Trino or Presto including Hive tables, Snowflake, Spark, Iceberg catalogs, Kafka topic state) read-only with the fons command line. Use when they ask what is in a table, how many rows match, how fresh a table is or how far a stream has fallen behind, or to compare numbers across sources.
 ---
 
 # fons
@@ -34,6 +34,13 @@ Each command's output goes into the conversation, so run few commands.
    - Remote kinds: `fons sql --on <source> "<query>"` in that engine's own SQL, with
      `<schema>.<table>` names and no source prefix. A remote query cannot join a local source.
    - Add `--format csv` or `--format json` when you need to read the result exactly.
+   - `iceberg` sources: the answer ends with a line naming the snapshot it was read from and
+     how old it is. Give that time with the number. It is when the data was committed, not
+     when the events happened. To read the same data again, put
+     `AT (VERSION => <snapshot>)` after the table name.
+   - `kafka` sources hold no messages, only three tables about the stream:
+     `<source>.main.topics`, `<source>.main.partitions` and `<source>.main.consumer_lag`.
+     Jobs that keep their own offsets, such as Spark or Flink, are not in `consumer_lag`.
 6. Aggregate in SQL instead of pulling rows. Output stops at 1,000 rows, and sensitive-looking
    columns print as `•••` with a `masked:` line. Say when a result was cut or masked.
 7. A message starting `policy of source ...` is the person's rule (allowed tables, masked

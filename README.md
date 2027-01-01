@@ -8,9 +8,9 @@
 
 ### Query anything. One binary.
 
-<img src="docs/assets/terminal/fons.gif" width="760" alt="Real Bash session: a four-row sample.csv with one duplicate row, fons add registers it as the source sales, fons sql runs a revenue query and prints orders 4 and revenue 176.49, and a GROUP BY id HAVING count(*) > 1 query finds id 2 twice">
+<img src="docs/assets/terminal/fons.gif" width="760" alt="Real Bash session with fons 0.8.0: users.csv and shop.sqlite are registered, one query joins them into orders and revenue per plan, and a second query prints the email column as three dots">
 
-<sub>A real run, recorded in Bash: register a CSV once, query it with SQL, find the duplicate row. [How it was recorded](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
+<sub>A real run of fons 0.8.0: register a CSV file and a SQLite database, join them in one query. Emails stay masked. [How it was recorded](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
 
 fons registers a data source once and lets you query it, and join it with any other source,
 in one line of SQL. It is a single Go binary with DuckDB inside. There is no server and no
@@ -91,9 +91,9 @@ fons add shop  'postgres://app:${SHOP_PG_PASSWORD}@db.internal/shop'
 fons sql "select u.plan, count(*) from shop.public.orders o join users u on u.id = o.user_id group by 1"
 ```
 
-> Status: early (0.x). Files and local queries are tested on Linux in CI and here.
-> Postgres, MySQL and SQLite go through DuckDB extensions that download on first use and have
-> not yet been run against a live server.
+> Status: early (0.x). CI runs file and local queries, and Postgres (also standing in for Redshift), Trino,
+> Presto, Spark, an Iceberg REST catalog and Redpanda in containers. A real Redshift cluster, a Hive
+> catalog and Kafka with TLS and SASL together have not been tested.
 
 ## Why
 
@@ -394,7 +394,7 @@ What fons cannot check is refused. Every access is appended to
 in that record. Details:
 [docs/sources-yaml.md#policy](docs/sources-yaml.md#policy).
 
-Planned next: Flight SQL (ADBC Go drivers), BigQuery, Databricks and Google Sheets.
+Planned next: Flight SQL (ADBC Go drivers), BigQuery and Google Sheets.
 
 ## Part of a family
 
@@ -405,7 +405,8 @@ in your code and data before you trust it.
 |---|---|
 | **fons** | Reach any source and look at it, read-only |
 | [de-arsenal](https://github.com/Meerkatia/de-arsenal) | Collect, transform and publish on a schedule; resume without duplicates; `libra` diffs what a SQL change does to the data |
-| [arche](https://github.com/Meerkatia/arche) | Map where a code change reaches, down to columns |
+| [arche](https://github.com/Meerkatia/arche) | Map where a code change reaches, down to columns. [Try it in the browser](https://meerkatia.github.io/arche/web/) |
+| [guardmeerkat](https://github.com/Meerkatia/guardmeerkat) | Check an AI-built app, and the skills you give your agent, before launch |
 
 ## License
 

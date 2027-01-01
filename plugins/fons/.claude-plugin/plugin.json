@@ -2,7 +2,7 @@
   "name": "fons",
   "description": "Query anything. One binary. Run read-only SQL across CSV, Parquet, PostgreSQL, MySQL, DuckDB and more. Needs the fons program.",
   "icon": "./.claude-plugin/icon.png",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "author": {
     "name": "Meerkatia",
     "url": "https://github.com/Meerkatia"
@@ -20,6 +20,8 @@
     "trino",
     "snowflake",
     "spark",
+    "iceberg",
+    "kafka",
     "read-only"
   ]
 }

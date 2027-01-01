@@ -4,7 +4,8 @@
 
 This plugin lets Claude look at and query the data sources you registered with fons:
 CSV and Parquet files, Postgres, MySQL, SQLite, DuckDB, Redshift, Trino (and Hive through
-it), Presto, Snowflake and Spark. Claude can read and cannot change anything.
+it), Presto, Snowflake, Spark, Iceberg catalogs, and the state of Kafka or Redpanda topics.
+Claude can read and cannot change anything.
 
 The plugin is one skill. It tells Claude which fons commands to use to list sources, list
 tables, look at a few rows and run a query, how to keep the number of commands low, and how
@@ -22,6 +23,7 @@ Then ask in your own words:
 > sales 파일에서 지난달 지역별 매출 합계 보여 줘.
 > How many orders in shop were refunded this week, by payment method?
 > shop의 customers 테이블에 어떤 컬럼이 있어?
+> Is the orders stream falling behind, and when did its last message arrive?
 
 ## Where data goes
 
@@ -37,7 +39,9 @@ conversation with Claude, where your Claude account's data settings apply.
   environment variable for its password, and fons reads it itself.
 - fons records each query (the SQL, row count, time and outcome) in a file on your machine,
   and its log command shows that record. Nothing leaves your machine from it.
-- The first Postgres, MySQL or SQLite query fetches a DuckDB extension from DuckDB's
+- From a Kafka or Redpanda source fons reads topic names, offsets and consumer lag. It never
+  reads out a message.
+- The first Postgres, MySQL, SQLite or Iceberg query fetches a DuckDB extension from DuckDB's
   extension server. After that, fons makes no network calls of its own.
 
 The plugin itself is a manifest and one Markdown skill. It stores nothing and runs nothing

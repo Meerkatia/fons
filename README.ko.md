@@ -8,9 +8,9 @@
 
 ### 무엇이든 조회한다. 바이너리 하나로
 
-<img src="docs/assets/terminal/fons.gif" width="760" alt="실제 Bash 실행: 중복 행이 하나 있는 4행짜리 sample.csv를 fons add로 sales 소스에 등록하고, fons sql로 매출 쿼리를 돌려 주문 4건과 매출 176.49를 출력한 뒤, GROUP BY id HAVING count(*) > 1 쿼리로 id 2가 두 번 나온 것을 찾는 장면">
+<img src="docs/assets/terminal/fons.gif" width="760" alt="fons 0.8.0 실제 Bash 실행: users.csv와 shop.sqlite를 등록하고, 쿼리 하나로 둘을 조인해 요금제별 주문 수와 매출을 구한 뒤, 두 번째 쿼리에서 email 컬럼이 점 세 개로 가려지는 장면">
 
-<sub>실제 Bash 실행 기록입니다. CSV를 한 번 등록하고 SQL로 조회해 중복 행을 찾습니다. [녹화 방법](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
+<sub>fons 0.8.0을 실제로 실행한 기록입니다. CSV 파일과 SQLite DB를 등록하고 쿼리 하나로 조인합니다. 이메일은 가려서 보여 줍니다. [녹화 방법](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
 
 fons는 데이터 소스를 한 번 등록하면 SQL 한 줄로 조회하고 다른 소스와 조인하게 해 주는 Go 단일 바이너리입니다. DuckDB가 안에 들어 있고, 서버나 데몬 없이 명령마다 실행하고 끝납니다.
 
@@ -80,7 +80,7 @@ AI 에이전트에는 `fons mcp`로 읽기 전용 도구 다섯 개(`list_source
 
 토큰 사용량: 에이전트가 DB를 직접 읽을 때보다 fons를 거칠 때 토큰과 턴이 적게 듭니다. Claude Code(Sonnet)에 분석 질문 10개를 3번씩, 셸만 주거나 fons만 줘서 비교했습니다([bench/tokens](bench/tokens)). 로컬 SQLite 파일에서는 fons가 세션을 시작할 때 테이블과 컬럼을 미리 알려 주기 때문에 에이전트가 대개 쿼리 한 번으로 답했고, 입력 토큰이 `sqlite3`보다 29% 적었습니다(6,396 대 8,950, 턴 2 대 3). Redshift(Postgres로 대신한 환경)에서는 `psql`이 처음에 엉뚱한 스키마에서 테이블을 찾은 반면 fons는 `list_tables columns=true` 한 번으로 모든 테이블과 컬럼을 봤고, 입력 토큰이 21% 적었습니다(11,798 대 14,954). 정답은 fons가 모두 30/30이었습니다. 비용은 Redshift에서 같았고 로컬 파일에서는 fons가 9%쯤 비쌌습니다. 세션을 시작할 때 미리 보내는 스키마가 프롬프트 캐시에 쓰이는데, 두 턴짜리 세션에서는 캐시 쓰기 비용이 아낀 캐시 읽기보다 크기 때문입니다. 여기에 더해 읽기 전용 잠금, 마스킹, 소스 정책, 감사 기록이 함께 붙습니다.
 
-arche와 함께 쓰면 차이가 더 커집니다. "순매출", "활성 고객"처럼 회사의 정의를 알아야 맞히는 질문 6개를 3번씩 물었습니다. 셸 에이전트에게는 분석 코드(SQL 모델 4개) 사본을 줬고, fons에는 같은 코드를 arche가 요약한 내용을 `fons mcp --context`로 넘겼습니다. fons + arche는 18/18 정답에 입력 토큰 6,822(중앙값), 턴 2, 비용 $0.160이었고, 셸 + 코드는 18/18 정답에 14,704, 턴 4, $0.225였습니다. 입력 토큰은 54%, 비용은 29% 적습니다. 맥락 없이 fons만 쓰면 정의를 알 길이 없어 18개 모두 틀렸습니다. 예제 코드는 작은 파일 4개라서, 저장소가 커질수록 셸 에이전트가 코드를 읽는 비용은 더 늘어납니다.
+arche와 함께 쓰면 차이가 더 커집니다. "순매출", "활성 고객"처럼 회사의 정의를 알아야 맞히는 질문 6개를 3번씩 물었습니다. 셸 에이전트에게는 분석 코드(SQL 모델 4개) 사본을 줬고, fons에는 같은 코드를 arche가 요약한 내용을 `fons mcp --context`로 넘겼습니다. 2026-12-16에 다시 잰 결과(Claude Code 2.1.348, Sonnet 5.5, arche 1.10.1)에서 fons + arche는 18/18 정답에 입력 토큰 6,366(중앙값), 턴 2, 비용 $0.174였고, 셸 + 코드는 18/18 정답에 12,543, 턴 4, $0.238이었습니다. 맥락 없이 fons만 쓰면 18개 모두 틀렸습니다. SQL 모델이 200개인 TPC-H에서는 fons + arche가 18/18 정답에 8,510토큰, $0.152, 셸 + 코드가 18/18에 22,328토큰, $0.305, fons만 쓴 경우가 3/18이었습니다. 두 저장소 모두 작고 정의가 전부 SQL에 있습니다.
 
 [Libra](https://github.com/Meerkatia/de-arsenal/tree/main/packages/libra)(de-arsenal)로 변경을 머지 전에 확인할 때도 비교했습니다. Libra는 SQL 모델의 이전 버전과 새 버전을 fons 소스 안에서 실행하고 건수와 합계만 돌려줍니다. 두 커밋의 arche 실행 결과를 주면, 조건이 바뀐 필터처럼 차이의 원인일 가능성이 있는 줄도 알려 줍니다. 마지막 커밋에서 모델 하나를 바꾼 저장소를 주고 이 변경이 결과를 어떻게 바꾸는지 물었습니다. 변경은 5건(결과가 바뀌지 않는 리팩터링 1건 포함)이고 각각 3번씩 실행했습니다. `libra diff` + fons + arche는 15/15 정답에 입력 토큰 9,006(중앙값), 턴 3, 비용 $0.122였고, 셸 + `sqlite3` + `git`은 15/15 정답에 12,714, 턴 4, $0.179였습니다. 입력 토큰은 29%, 비용은 32% 적습니다. Libra 에이전트의 셸은 `libra`, `git`, `cat`만 실행할 수 있어서 DB에 직접 접근하지 않았습니다. 변경이 작고 데이터가 로컬 파일이었으므로 큰 모델이나 원격 웨어하우스는 측정하지 않았습니다.
 
@@ -114,4 +114,4 @@ brew install Meerkatia/fons/fons
 
 명령과 소스 종류는 [README.md](README.md), 설정 파일 규약은 [docs/sources-yaml.md](docs/sources-yaml.md)를 보세요.
 
-상태: 초기 프로토타입. 파일과 로컬 쿼리, 그리고 Redshift(Postgres로 대신)·Trino·Presto는 CI에서 실제 서버 컨테이너로 테스트합니다. 실제 Redshift 클러스터와 Hive 카탈로그는 아직 검증 전입니다. Postgres·MySQL·SQLite는 처음 쓸 때 내려받는 DuckDB 확장을 거칩니다.
+상태: 초기 버전(0.x). 파일과 로컬 쿼리, 그리고 Postgres(Redshift 대신으로도 사용)·Trino·Presto·Spark·Iceberg REST 카탈로그·Redpanda는 CI에서 컨테이너로 테스트합니다. 실제 Redshift 클러스터, Hive 카탈로그, TLS와 SASL을 함께 쓰는 Kafka는 아직 검증 전입니다. Postgres·MySQL·SQLite는 처음 쓸 때 내려받는 DuckDB 확장을 거칩니다.
